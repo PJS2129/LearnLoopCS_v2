@@ -1672,3 +1672,73 @@ AGENTS.md를 기준으로 5-3단계(성적 공개 · 학생 내 결과 · 학습
 - **확인 결과**:
   - [x] TypeScript 빌드(`npm run build`) 통과.
   - [x] 버튼 클릭 시 `status`가 정상적으로 `initializing` $\rightarrow$ `normal`로 전이되고 비디오 엘리먼트가 즉시 활성화됨 확인.
+
+
+---
+
+## UX 평가 보고서 기반 개선 및 배포 (v3) (2026-12-13)
+
+### 보낸 프롬프트
+```text
+1) 지난번 만들던 웹앱 v2버전은 그대로 두고 몇가지 UX수정을 할까해. v3버전으로 배포하고싶은데 도와줄수있니?
+2) 아니면 그냥 v2 URL을 그대로 쓰고 모든걸 그대로 한다면 그냥 수정사항이 반영되고 이전것은 하나도 기능이 달라지지만 않는다면 그렇게해도좋아
+3) @[UX평가보고서_2024432154_박지숙.pdf] 이 내용에 있는 수정사항 중 7번과 10번은 내가 직접 발견할수는 없었어. 그 나머지를 수정해줘
+   (확인 질문 응답: 4번은 보고서 평가 사유대로 그대로 유지하고, 나머지 1·2·3·5·6·8·9·11번 + 내가 발견한 1·2번만 수정)
+4) 먼저 확인해볼께
+5) 좋아 확인했어 다음진행해줘
+6) 오늘작업도로그데이터 남겨줄수있니
+```
+
+### 버전 보존 및 적용 범위
+- **v2 보존**: 기존 URL(`https://learn-loop-cs-v2.vercel.app/`)과 Firebase·시트·Apps Script 연동을 그대로 유지하되, 수정 직전 커밋(`39f902e`)에 Git 태그 `v2.0`을 생성·푸시하여 언제든 v2 시점으로 되돌릴 수 있게 보존.
+- **반영 항목 (10건)**: AI UX 평가 1·2·3·5·6·8·9·11번 + 직접 발견한 UX 문제 1·2번.
+- **제외 항목 (3건)**: 4번(응시 안내 강조 줄바꿈 — 평가자 의도대로 원안 유지), 7번·10번(직접 재현되지 않은 OMR 크기/겹침 항목 제외).
+
+### 주요 변경 내용
+1. **#1 틀린 시험 코드 사전 검증**:
+   - `firestore.rules`에 `exams/{examId}/codeChecks/{code}` 경로를 추가해 문서 내용을 노출하지 않고 코드 일치·시험 개방·학생 등록 여부만 서버 규칙으로 검증.
+   - `verifyExamAccessCode` 도입으로 불일치 시 동의 화면으로 넘기지 않고 입력값을 유지한 채 입력칸 아래 한국어 오류 표시.
+2. **#2 입장 오류 한국어화 및 해결 버튼**:
+   - Firebase `code`/`message`를 판별하는 `classifyExamStartError`로 코드 불일치, 시험 종료, 미개방, 학생 미등록, 인증 만료, 네트워크 오류를 원인별 한국어 문구로 구분.
+   - `ExamConsentView` 오류 상자 안에 **[코드 다시 입력]** 버튼 배치.
+3. **#3 실제 시험 마감 시각 및 예상 종료 시각 안내**:
+   - `ExamConsentView` 마감 안내 상자에 `examInfo.closeAt` 기반 **전체 마감 시각**(`12월 13일(일) 오후 ○시 ○분`)과 **지금 시작 시 예상 종료 시각·응시 가능 시간**을 실제 값으로 표시(15초 주기 갱신), 계산식은 보조 설명으로 축소.
+4. **#5 화면 전환 시 스크롤 상단 초기화**:
+   - `ExamView` 단계 전환(`code_entry`→`consent`→`paper`→`submitted` 등), `ExamPreview` 화면 전환, `Shell` 상단 탭 전환 시 스크롤을 맨 위로 이동.
+5. **#6 OMR 검토 표시와 답변 상태 분리**:
+   - 검토 표시 시 답변 색상과 선택 번호를 덮어쓰지 않고 우측 상단 모서리에 작은 깃발(🚩)만 추가.
+   - 미답변 검토 문항은 흰 점선 테두리+깃발+`미답` 텍스트로 구분하고, 범례를 `답변 완료`·`미답변`·`검토(답변)`·`검토(미답변)` 4가지로 분리.
+6. **#8 최종 제출 확인창에 검토 문항 안내**:
+   - 검토 표시 문항이 남아 있으면 `ExamSubmitModal`에 개수와 클릭 이동 버튼(`Q18` 등)을 표시하고, 미답변이 없는 경우 **[검토 문항 보기]** / **[그대로 제출하기]** 버튼으로 구분.
+7. **#9 접수 화면 성적 확인 위치·공개 상태 일치**:
+   - `ExamReceiptView` 안내 문구를 **[내 결과]** 탭 기준으로 수정하고 이동 버튼 추가.
+   - `fetchMyPublishedExams`로 실제 성적 공개 여부를 조회하여, 이미 공개된 시험이면 `성적이 공개되었습니다` 안내와 **[결과 보기]** 버튼을 표시(점수는 접수 화면에 노출하지 않음).
+8. **#11 공식 제출 시각 단일화**:
+   - 공통 유틸 `src/lib/dateFormat.ts`를 신설하여 Apps Script 문자열, Firestore Timestamp, ISO·한국어 문자열을 모두 KST 단일 형식(`2026.12.13(일) 오후 2:38:56`)으로 통일.
+   - `recordExamSubmission`이 채점 서버 확정 시각을 Firestore `submittedAt`에 저장하고 Firestore 기록 시각은 별도 `recordedAt` 필드에 저장하도록 변경(`firestore.rules`에 선택 필드 `recordedAt` 허용).
+   - `apps-script/Code.gs`의 Firestore 보조 기록 호출도 `submitType`을 규칙 허용값(`manual`·`auto`·`delayed`)에 맞게 정돈.
+9. **직접 발견 #1 상단 메뉴 아이콘 구분**:
+   - `내 결과` 탭 아이콘을 시계(`HistoryIcon`)에서 막대그래프(`BarChartIcon`)로 변경(`학습 이력`은 시계 유지).
+   - `public/learning-tabs.json`의 `icon` 속성(`algorithm`, `circuit`, `globe`, `cpu`, `binary`)을 통해 플랫폼 코드에 과목 내용을 직접 넣지 않고 주제별 아이콘을 표시.
+10. **직접 발견 #2 OMR 패널 하단 최종 제출 버튼 추가**:
+    - 데스크톱 OMR 패널과 모바일 OMR 바텀시트 하단에 **[시험지 최종 제출하기]** 버튼 추가(전 문항 완료 시 녹색 강조, 클릭 시 기존 확인 모달 오픈).
+
+### 변경한 파일
+- 신규: `src/lib/dateFormat.ts`
+- 수정: `firestore.rules`
+- 수정: `apps-script/Code.gs`
+- 수정: `public/learning-tabs.json`, `src/lib/types.ts`, `src/components/Icon.tsx`, `src/app/Shell.tsx`
+- 수정: `src/features/exam/examService.ts`, `src/features/exam/ExamView.tsx`, `src/features/exam/ExamAccessCodeView.tsx`, `src/features/exam/ExamConsentView.tsx`, `src/features/exam/ExamPaperView.tsx`, `src/features/exam/ExamOmrNav.tsx`, `src/features/exam/ExamSubmitModal.tsx`, `src/features/exam/ExamReceiptView.tsx`, `src/features/exam/exam.css`
+- 수정: `src/features/results/ResultView.tsx`
+- 수정: `src/features/admin/ExamPreview.tsx`
+- 수정: `docs/prompt-log.md`
+
+### 확인 결과 및 배포 상태
+- [x] `npm run lint` (`oxlint`) 통과 (0 error, 기존 경고 8건 유지)
+- [x] `npm run build` (`tsc -b && vite build`) 통과
+- [x] `src/lib/dateFormat.ts` 5종 입력 형식 KST 단일 포맷 변환 확인(`2026.12.13(일) 오후 2:38:56`)
+- [x] 로컬 개발 서버(`npm run dev`, `http://localhost:5173/`) 화면 1차 확인
+- [x] Firestore 보안 규칙 배포 완료 (`firebase deploy --only firestore:rules` → `learloopcs`)
+- [x] Git 태그 `v2.0` (`39f902e`) 및 개선 커밋 `f094fbe` 원격 푸시 완료 (`origin/main` → Vercel 자동 배포)
+- [ ] 배포된 실서비스 URL(`https://learn-loop-cs-v2.vercel.app/`)에서 학생 계정 전체 응시·제출 흐름 최종 확인
+- [ ] (선택) `apps-script/Code.gs` 최신본 Apps Script 새 버전 재배포 (미재배포 상태에서도 클라이언트 `recordExamSubmission`으로 #11 제출 시각 통일은 정상 동작)
