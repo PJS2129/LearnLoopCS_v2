@@ -116,6 +116,76 @@ export const ArrowRightIcon = (p: IconProps) => (
   </Svg>
 )
 
+export const BarChartIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <line x1="4" y1="20" x2="20" y2="20" />
+    <rect x="6" y="11" width="3" height="9" rx="0.8" />
+    <rect x="10.5" y="7" width="3" height="13" rx="0.8" />
+    <rect x="15" y="4" width="3" height="16" rx="0.8" />
+  </Svg>
+)
+
+export const AlgorithmIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="3" width="6" height="5" rx="1" />
+    <rect x="15" y="3" width="6" height="5" rx="1" />
+    <rect x="9" y="16" width="6" height="5" rx="1" />
+    <path d="M6 8v3a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+    <line x1="12" y1="13" x2="12" y2="16" />
+  </Svg>
+)
+
+export const CircuitIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M2 9h5" />
+    <path d="M2 15h5" />
+    <path d="M7 6h5a6 6 0 0 1 0 12H7V6z" />
+    <path d="M18 12h4" />
+  </Svg>
+)
+
+export const GlobeIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <ellipse cx="12" cy="12" rx="4" ry="9" />
+    <line x1="3" y1="12" x2="21" y2="12" />
+  </Svg>
+)
+
+export const CpuIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="7" y="7" width="10" height="10" rx="1.5" />
+    <rect x="10" y="10" width="4" height="4" />
+    <path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4" />
+  </Svg>
+)
+
+export const BinaryIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="4" y="4" width="5" height="7" rx="2.5" />
+    <path d="M15 4h2v7M14.5 11h5" />
+    <path d="M5 13h2v7M4.5 20h5" />
+    <rect x="14" y="13" width="5" height="7" rx="2.5" />
+  </Svg>
+)
+
+export function LearningTabIcon({ name, size = 18 }: { name?: string; size?: number }) {
+  switch (name) {
+    case 'algorithm':
+      return <AlgorithmIcon size={size} />
+    case 'circuit':
+      return <CircuitIcon size={size} />
+    case 'globe':
+      return <GlobeIcon size={size} />
+    case 'cpu':
+      return <CpuIcon size={size} />
+    case 'binary':
+      return <BinaryIcon size={size} />
+    default:
+      return <BookIcon size={size} />
+  }
+}
+
 export const GoogleIcon = ({ size = 20 }: IconProps) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
     <path fill="#4285F4" d="M22.5 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.5c2.1-1.9 3.3-4.7 3.3-8z" />

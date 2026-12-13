@@ -1,5 +1,9 @@
-import { ShieldIcon, ClockIcon, BookIcon } from '../../components/Icon'
+import { useEffect, useState } from 'react'
+import { BarChartIcon, BookIcon, ClockIcon, ShieldIcon } from '../../components/Icon'
+import { useAuth } from '../../lib/auth'
+import { formatOfficialDateTime } from '../../lib/dateFormat'
 import type { StudentProfile } from '../../lib/types'
+import { fetchMyPublishedExams } from '../results/resultService'
 import type { ExamInfo } from './types'
 
 interface Props {
@@ -15,6 +19,33 @@ export default function ExamReceiptView({
   submittedAt,
   receiptId,
 }: Props) {
+  const { user } = useAuth()
+  const [isGradePublished, setIsGradePublished] = useState(false)
+
+  useEffect(() => {
+    if (!user) return
+    let cancelled = false
+    fetchMyPublishedExams(user)
+      .then((publishedExams) => {
+        if (cancelled) return
+        setIsGradePublished(
+          publishedExams.some((item) => item.examId === examInfo.examId),
+        )
+      })
+      .catch(() => {
+        // 공개 여부 조회 실패 시 기본(미공개 안내) 유지
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [examInfo.examId, user])
+
+  const formattedSubmittedAt = formatOfficialDateTime(submittedAt)
+
+  const handleGoResults = () => {
+    window.dispatchEvent(new CustomEvent('shell:navigate', { detail: 'results' }))
+  }
+
   const handleGoHome = () => {
     // 1. 커스텀 이벤트 전달
     window.dispatchEvent(new CustomEvent('shell:navigate', { detail: 'home' }))
@@ -27,6 +58,7 @@ export default function ExamReceiptView({
       window.location.reload()
     }
   }
+
   return (
     <div className="exam-receipt-container">
       <div className="exam-receipt-card">
@@ -85,7 +117,7 @@ export default function ExamReceiptView({
                   <th scope="row">제출 시각</th>
                   <td className="mono">
                     <ClockIcon size={14} />
-                    <span>{submittedAt}</span>
+                    <span>{formattedSubmittedAt}</span>
                   </td>
                 </tr>
                 <tr>
@@ -101,19 +133,36 @@ export default function ExamReceiptView({
             </table>
           </div>
 
-          {/* 점수 미표시 및 성적 공개 안내 박스 */}
-          <div className="exam-receipt-notice-box">
-            <ShieldIcon size={18} />
-            <div className="notice-text">
-              <strong>안내:</strong> 점수는 표시되지 않습니다. 성적은 교수자가 검토 및 채점 결과를 공개한 뒤 본 <strong>[시험]</strong> 탭에서 확인하실 수 있습니다.
+          {/* [UX #9] 실제 성적 공개 상태에 맞춘 확인 위치 안내 박스 */}
+          {isGradePublished ? (
+            <div className="exam-receipt-notice-box is-published" role="status">
+              <BarChartIcon size={18} />
+              <div className="notice-text">
+                <strong>성적이 공개되었습니다.</strong> 아래 <strong>[결과 보기]</strong> 버튼 또는 상단 <strong>[내 결과]</strong> 탭에서 본인의 채점 결과와 영역별 성취도를 확인할 수 있습니다.
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="exam-receipt-notice-box">
+              <ShieldIcon size={18} />
+              <div className="notice-text">
+                <strong>안내:</strong> 이 화면에서는 점수가 표시되지 않습니다. 성적이 공개되면 상단 <strong>[내 결과]</strong> 탭에서 확인하실 수 있습니다.
+              </div>
+            </div>
+          )}
 
-          {/* 홈(학습 탭)으로 돌아가기 버튼 */}
+          {/* 하단 이동 버튼 */}
           <div className="exam-receipt-actions">
             <button
               type="button"
-              className="exam-home-btn"
+              className="exam-results-btn"
+              onClick={handleGoResults}
+            >
+              <BarChartIcon size={18} />
+              <span>{isGradePublished ? '결과 보기' : '[내 결과] 탭으로 이동'}</span>
+            </button>
+            <button
+              type="button"
+              className="exam-home-btn is-secondary"
               onClick={handleGoHome}
             >
               <BookIcon size={18} />

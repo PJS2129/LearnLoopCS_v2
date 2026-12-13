@@ -4,34 +4,39 @@
     "name": "알고리즘",
     "area": "자료구조·알고리즘",
     "type": "simulator",
-    "src": "content/algorithm.html"
+    "src": "content/algorithm.html",
+    "icon": "algorithm"
   },
   {
     "id": "logic",
     "name": "논리회로",
     "area": "논리회로",
     "type": "simulator",
-    "src": "content/logic.html"
+    "src": "content/logic.html",
+    "icon": "circuit"
   },
   {
     "id": "ict",
     "name": "기초 ICT",
     "area": "기초 ICT",
     "type": "cards",
-    "src": "content/ict.json"
+    "src": "content/ict.json",
+    "icon": "globe"
   },
   {
     "id": "hardware",
     "name": "하드웨어",
     "area": "하드웨어·CPU",
     "type": "cards",
-    "src": "content/hardware.json"
+    "src": "content/hardware.json",
+    "icon": "cpu"
   },
   {
     "id": "data",
     "name": "데이터 표현",
     "area": "데이터 표현",
     "type": "cards",
-    "src": "content/data.json"
+    "src": "content/data.json",
+    "icon": "binary"
   }
 ]

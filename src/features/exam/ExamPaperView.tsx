@@ -6,6 +6,7 @@ import {
   ShieldIcon,
 } from '../../components/Icon'
 import { useAuth } from '../../lib/auth'
+import { formatOfficialDateTime } from '../../lib/dateFormat'
 import type { StudentProfile } from '../../lib/types'
 import {
   clearPendingSubmission,
@@ -122,18 +123,19 @@ export default function ExamPaperView({
         submitType,
       })
 
-      // 제출 완료 기록 (Firestore)
+      // 제출 완료 기록 (Firestore — 채점 서버 확정 시각을 공식 submittedAt으로 기록)
       await recordExamSubmission({
         examId: examInfo.examId,
         uid: session.uid,
         receiptId: result.receiptId,
         submitType,
+        submittedAt: result.submittedAt,
       })
 
       const receiptData: ExamReceiptData = {
         examId: examInfo.examId,
         receiptId: result.receiptId,
-        submittedAt: result.submittedAt,
+        submittedAt: formatOfficialDateTime(result.submittedAt),
         submitType,
       }
 
@@ -224,6 +226,7 @@ export default function ExamPaperView({
   const totalCount = questions.length
   const answeredCount = Object.keys(answers).length
   const isAllAnswered = answeredCount >= totalCount && totalCount > 0
+  const flaggedList = questions.filter((q) => Boolean(flags[q.no])).map((q) => q.no)
 
 
   return (
@@ -366,12 +369,14 @@ export default function ExamPaperView({
           </section>
         </main>
 
-        {/* 데스크톱 OMR 패널 (내장 웹캠 미리보기 포함) */}
+        {/* 데스크톱 OMR 패널 (내장 웹캠 미리보기 + 하단 최종 제출 버튼 포함) */}
         <ExamOmrNav
           totalQuestions={totalCount}
           answers={answers}
           flags={flags}
           onScrollToQuestion={handleScrollToQuestion}
+          onClickSubmit={handleClickSubmit}
+          isSubmitDisabled={timer.isExpired || isSubmitting}
           cameraSlot={
             <ExamCameraPreview
               videoRef={cameraVideoRef}
@@ -384,10 +389,11 @@ export default function ExamPaperView({
         />
       </div>
 
-      {/* 미답변 확인 및 제출 모달 */}
+      {/* 미답변/검토 표시 확인 및 제출 모달 */}
       {isSubmitModalOpen && (
         <ExamSubmitModal
           unansweredList={highlightedUnanswered}
+          flaggedList={flaggedList}
           totalCount={totalCount}
           onClose={() => setIsSubmitModalOpen(false)}
           onNavigateToQuestion={handleScrollToQuestion}

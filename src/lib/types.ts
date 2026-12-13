@@ -11,6 +11,7 @@ export interface LearningTab {
   area: string
   type: 'simulator' | 'cards'
   src: string
+  icon?: string
 }
 
 export interface ConceptCard {

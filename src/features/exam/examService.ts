@@ -7,10 +7,204 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
 } from 'firebase/firestore'
+import { formatOfficialDateTime, parseDateValue } from '../../lib/dateFormat'
 import { db } from '../../lib/firebase'
 import type { StudentProfile } from '../../lib/types'
 import type { ExamInfo, ExamSession, StudentExamQuestion } from './types'
+
+export type ExamEntryErrorType =
+  | 'code_mismatch'
+  | 'exam_closed'
+  | 'exam_not_open'
+  | 'student_not_registered'
+  | 'auth_expired'
+  | 'network'
+  | 'unknown'
+
+export interface ExamEntryErrorInfo {
+  type: ExamEntryErrorType
+  message: string
+  showBackToCode?: boolean
+}
+
+function getFirebaseErrorCode(err: unknown): string {
+  if (err && typeof err === 'object' && 'code' in err) {
+    return String((err as { code?: unknown }).code || '')
+  }
+  return ''
+}
+
+function isPermissionDeniedError(err: unknown): boolean {
+  const code = getFirebaseErrorCode(err)
+  const msg = err instanceof Error ? err.message : String(err)
+  return (
+    code === 'permission-denied' ||
+    msg.includes('permission-denied') ||
+    msg.includes('Missing or insufficient permissions')
+  )
+}
+
+function isUnauthenticatedError(err: unknown): boolean {
+  const code = getFirebaseErrorCode(err)
+  const msg = err instanceof Error ? err.message : String(err)
+  return code === 'unauthenticated' || msg.includes('unauthenticated')
+}
+
+function isNetworkError(err: unknown): boolean {
+  const code = getFirebaseErrorCode(err)
+  const msg = err instanceof Error ? err.message : String(err)
+  return (
+    code === 'unavailable' ||
+    msg.includes('unavailable') ||
+    msg.includes('network') ||
+    msg.includes('offline') ||
+    msg.includes('Failed to fetch')
+  )
+}
+
+async function diagnosePermissionFailure(
+  examId: string,
+  uid: string,
+  context: 'code_entry' | 'start_exam',
+): Promise<ExamEntryErrorInfo> {
+  try {
+    const latestInfo = await fetchExamInfo(examId)
+    if (latestInfo?.status === 'closed') {
+      return {
+        type: 'exam_closed',
+        message: '시험이 종료되어 입장할 수 없습니다.',
+        showBackToCode: false,
+      }
+    }
+    if (latestInfo && latestInfo.status !== 'open') {
+      return {
+        type: 'exam_not_open',
+        message: '현재 시험이 열려 있지 않아 입장할 수 없습니다. 교수자의 안내를 확인해 주세요.',
+        showBackToCode: false,
+      }
+    }
+    if (db) {
+      const studentSnap = await getDoc(doc(db, 'students', uid))
+      if (!studentSnap.exists()) {
+        return {
+          type: 'student_not_registered',
+          message: '학생 등록 정보가 확인되지 않아 입장할 수 없습니다. 새로고침 후 다시 로그인해 주세요.',
+          showBackToCode: false,
+        }
+      }
+    }
+  } catch {
+    // 진단 조회 실패 시 기본 코드 불일치 안내로 폴백
+  }
+
+  return {
+    type: 'code_mismatch',
+    message:
+      context === 'code_entry'
+        ? '시험 코드가 일치하지 않습니다. 교수자가 안내한 코드를 다시 확인해 주세요.'
+        : '시험 코드가 올바르지 않아 입장할 수 없습니다. 코드를 다시 입력해 주세요.',
+    showBackToCode: context === 'start_exam',
+  }
+}
+
+/**
+ * [UX #1] 코드 입력 단계에서 서버(Firestore 보안 규칙)로 시험 코드 일치 여부를 사전 확인
+ */
+export async function verifyExamAccessCode(
+  examId: string,
+  uid: string,
+  rawCode: string,
+): Promise<{ ok: true } | { ok: false; error: ExamEntryErrorInfo }> {
+  if (!db) {
+    return {
+      ok: false,
+      error: {
+        type: 'unknown',
+        message: '시험 서버에 연결할 수 없습니다. 페이지를 새로고침해 주세요.',
+      },
+    }
+  }
+
+  const normalized = rawCode.trim().toUpperCase()
+  if (!normalized || normalized.includes('/')) {
+    return {
+      ok: false,
+      error: {
+        type: 'code_mismatch',
+        message: '시험 코드가 일치하지 않습니다. 교수자가 안내한 코드를 다시 확인해 주세요.',
+      },
+    }
+  }
+
+  try {
+    await getDoc(doc(db, 'exams', examId, 'codeChecks', normalized))
+    return { ok: true }
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      const diagnosed = await diagnosePermissionFailure(examId, uid, 'code_entry')
+      return { ok: false, error: diagnosed }
+    }
+    if (isUnauthenticatedError(err)) {
+      return {
+        ok: false,
+        error: {
+          type: 'auth_expired',
+          message: '로그인 인증이 만료되었습니다. 페이지를 새로고침한 뒤 다시 로그인해 주세요.',
+        },
+      }
+    }
+    if (isNetworkError(err)) {
+      return {
+        ok: false,
+        error: {
+          type: 'network',
+          message: '네트워크 연결이 불안정하여 시험 코드를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.',
+        },
+      }
+    }
+    return {
+      ok: false,
+      error: {
+        type: 'unknown',
+        message: '시험 코드를 확인하는 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.',
+      },
+    }
+  }
+}
+
+/**
+ * [UX #2] 시험 시작(세션 생성) 오류를 원인별 한국어 안내로 변환
+ */
+export async function classifyExamStartError(
+  err: unknown,
+  examId: string,
+  uid: string,
+): Promise<ExamEntryErrorInfo> {
+  if (isPermissionDeniedError(err)) {
+    return diagnosePermissionFailure(examId, uid, 'start_exam')
+  }
+  if (isUnauthenticatedError(err)) {
+    return {
+      type: 'auth_expired',
+      message: '로그인 인증이 만료되었습니다. 페이지를 새로고침한 뒤 다시 로그인해 주세요.',
+      showBackToCode: false,
+    }
+  }
+  if (isNetworkError(err)) {
+    return {
+      type: 'network',
+      message: '네트워크 연결이 불안정하여 입장할 수 없습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
+      showBackToCode: false,
+    }
+  }
+  return {
+    type: 'unknown',
+    message: '시험 입장에 실패했습니다. 잠시 후 다시 시도하거나 교수자에게 문의해 주세요.',
+    showBackToCode: true,
+  }
+}
 
 export async function fetchExamInfo(examId: string): Promise<ExamInfo | null> {
   if (!db) throw new Error('Firestore가 초기화되지 않았습니다.')
@@ -163,23 +357,9 @@ export async function fetchExamSubmission(
     const snap = await getDoc(subRef)
     if (!snap.exists()) return null
     const data = snap.data()
-    let timeStr = ''
-    if (data.submittedAt?.toDate) {
-      const d: Date = data.submittedAt.toDate()
-      timeStr = d.toLocaleString('ko-KR', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      })
-    } else {
-      timeStr = String(data.submittedAt || '')
-    }
     return {
       receiptId: data.receiptId || `REC-${examId}`,
-      submittedAt: timeStr,
+      submittedAt: formatOfficialDateTime(data.submittedAt),
     }
   } catch {
     return null
@@ -187,21 +367,36 @@ export async function fetchExamSubmission(
 }
 
 /**
- * [4-2단계] Firestore에 학생 답안 접수 문서 기록
+ * [4-2단계 + UX #11] Firestore에 학생 답안 접수 문서 기록
+ * - 채점 서버가 확정한 제출 시각(submittedAt)을 공식 시각으로 저장하고,
+ *   Firestore 기록 시각은 recordedAt 필드에 별도 저장한다.
  */
 export async function recordExamSubmission(params: {
   examId: string
   uid: string
   receiptId: string
   submitType: 'manual' | 'auto' | 'delayed'
+  submittedAt?: string
 }): Promise<void> {
   if (!db) return
-  const { examId, uid, receiptId, submitType } = params
+  const { examId, uid, receiptId, submitType, submittedAt } = params
   const subRef = doc(db, 'exams', examId, 'submissions', uid)
+
+  // 이미 채점 서버 측에서 접수 문서를 생성한 경우 중복 쓰기(update 거부) 방지
+  try {
+    const existing = await getDoc(subRef)
+    if (existing.exists()) return
+  } catch {
+    // 조회 실패 시 아래 create 시도
+  }
+
+  const parsedSubmittedAt = parseDateValue(submittedAt)
+
   await setDoc(subRef, {
     uid,
     receiptId,
-    submittedAt: serverTimestamp(),
+    submittedAt: parsedSubmittedAt ? Timestamp.fromDate(parsedSubmittedAt) : serverTimestamp(),
+    recordedAt: serverTimestamp(),
     submitType,
   })
 }

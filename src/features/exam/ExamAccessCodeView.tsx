@@ -4,20 +4,27 @@ import type { ExamInfo } from './types'
 
 interface Props {
   examInfo: ExamInfo
-  onCodeSubmit: (code: string) => void
+  initialCode?: string
+  isVerifying?: boolean
+  onCodeSubmit: (code: string) => void | Promise<void>
+  onClearError?: () => void
   errorMsg?: string | null
 }
 
 export default function ExamAccessCodeView({
   examInfo,
+  initialCode = '',
+  isVerifying = false,
   onCodeSubmit,
+  onClearError,
   errorMsg,
 }: Props) {
-  const [code, setCode] = useState('')
+  const [code, setCode] = useState(initialCode)
   const [localError, setLocalError] = useState<string | null>(null)
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
+    if (isVerifying) return
     const trimmed = code.trim().toUpperCase()
     if (!trimmed) {
       setLocalError('시험 코드를 입력해 주세요.')
@@ -59,9 +66,11 @@ export default function ExamAccessCodeView({
               placeholder="시험 코드 입력"
               value={code}
               maxLength={10}
+              disabled={isVerifying}
               onChange={(e) => {
                 setCode(e.target.value.toUpperCase())
                 setLocalError(null)
+                onClearError?.()
               }}
             />
           </div>
@@ -72,9 +81,9 @@ export default function ExamAccessCodeView({
             </div>
           )}
 
-          <button type="submit" className="exam-code-btn">
-            <span>응시 안내 및 동의로 이동</span>
-            <ArrowRightIcon size={18} />
+          <button type="submit" className="exam-code-btn" disabled={isVerifying}>
+            <span>{isVerifying ? '시험 코드 확인 중...' : '응시 안내 및 동의로 이동'}</span>
+            {!isVerifying && <ArrowRightIcon size={18} />}
           </button>
         </form>
 

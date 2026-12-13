@@ -1,11 +1,17 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   CheckIcon,
   ClockIcon,
   ExamIcon,
   ShieldIcon,
 } from '../../components/Icon'
+import {
+  formatKoreanDeadline,
+  formatKoreanTimeOnly,
+  parseDateValue,
+} from '../../lib/dateFormat'
 import type { StudentProfile } from '../../lib/types'
+import type { ExamEntryErrorInfo } from './examService'
 import type { ExamInfo } from './types'
 
 interface Props {
@@ -16,6 +22,7 @@ interface Props {
   onBackToCode: () => void
   isStarting: boolean
   errorMsg?: string | null
+  errorInfo?: ExamEntryErrorInfo | null
   previewMode?: boolean
 }
 
@@ -27,11 +34,18 @@ export default function ExamConsentView({
   onBackToCode,
   isStarting,
   errorMsg,
+  errorInfo,
   previewMode = false,
 }: Props) {
   const [agreed, setAgreed] = useState(false)
   const [cameraAgreed, setCameraAgreed] = useState(false)
   const [isRequestingCamera, setIsRequestingCamera] = useState(false)
+  const [nowMs, setNowMs] = useState(() => Date.now())
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 15000)
+    return () => window.clearInterval(id)
+  }, [])
 
   const handleStartClick = async () => {
     let stream: MediaStream | null = null
@@ -53,6 +67,18 @@ export default function ExamConsentView({
 
   const durationMin = examInfo.durationMinutes || 50
   const questionCount = examInfo.questionCount || 40
+  const closeAtDate = parseDateValue(examInfo.closeAt)
+  const personalLimitMs = nowMs + durationMin * 60 * 1000
+  const expectedEndDate = closeAtDate
+    ? new Date(Math.min(personalLimitMs, closeAtDate.getTime()))
+    : new Date(personalLimitMs)
+  const availableMin = closeAtDate
+    ? Math.max(0, Math.round((expectedEndDate.getTime() - nowMs) / 60000))
+    : durationMin
+  const isPastDeadline = Boolean(closeAtDate && nowMs >= closeAtDate.getTime())
+  const isShortened = Boolean(closeAtDate && !isPastDeadline && availableMin < durationMin)
+  const displayErrorMsg = errorInfo?.message || errorMsg
+  const showBackBtnInError = Boolean(errorInfo?.showBackToCode && !previewMode)
 
   return (
     <div className="exam-consent-container">
@@ -101,9 +127,34 @@ export default function ExamConsentView({
                 본 시험의 제한시간은 <strong>{durationMin}분</strong>(총 {questionCount}문항)입니다.
                 <strong> [시험 시작]</strong>을 누르는 순간 서버 시각이 입장 시각으로 기록되며 타이머가 작동합니다.
               </p>
-              <p className="rule-highlight">
-                ⚠️ <strong>시험 마감 시각 안내:</strong> 시험 전체 마감 시각이 정해져 있으므로, 늦게 입장한 경우 잔여 시간만큼만 응시할 수 있습니다. (개인 종료 시각 = 입장 시각 + {durationMin}분과 시험 마감 시각 중 빠른 시각)
-              </p>
+              <div className="rule-highlight">
+                <strong>⚠️ 시험 마감 시각 안내</strong>
+                {closeAtDate ? (
+                  <div className="deadline-summary-box">
+                    <div className="deadline-summary-row">
+                      <span className="deadline-summary-label">전체 마감</span>
+                      <span className="deadline-summary-val mono">
+                        {formatKoreanDeadline(closeAtDate)}
+                      </span>
+                    </div>
+                    <div className={`deadline-summary-row ${isShortened || isPastDeadline ? 'is-tight' : ''}`}>
+                      <span className="deadline-summary-label">예상 종료</span>
+                      <span className="deadline-summary-val">
+                        {isPastDeadline
+                          ? '전체 마감 시각이 경과했습니다. 교수자의 안내를 확인해 주세요.'
+                          : `지금 시작하면 ${formatKoreanTimeOnly(expectedEndDate)}에 종료됩니다 (응시 가능 시간 ${availableMin}분)`}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="deadline-fallback-text">
+                    시작 후 최대 {durationMin}분 동안 응시할 수 있습니다.
+                  </p>
+                )}
+                <span className="deadline-formula-note">
+                  늦게 입장한 경우 잔여 시간만큼만 응시할 수 있습니다. (개인 종료 시각 = 입장 시각 + {durationMin}분과 전체 마감 시각 중 빠른 시각)
+                </span>
+              </div>
             </div>
           </div>
 
@@ -151,9 +202,22 @@ export default function ExamConsentView({
           </div>
         </div>
 
-        {errorMsg && (
+        {displayErrorMsg && (
           <div className="exam-consent-error" role="alert">
-            <strong>입장 오류:</strong> {errorMsg}
+            <div className="exam-consent-error-text">
+              <strong>입장할 수 없습니다</strong>
+              <span>{displayErrorMsg}</span>
+            </div>
+            {showBackBtnInError && (
+              <button
+                type="button"
+                className="exam-consent-error-btn"
+                onClick={onBackToCode}
+                disabled={isStarting}
+              >
+                코드 다시 입력
+              </button>
+            )}
           </div>
         )}
 

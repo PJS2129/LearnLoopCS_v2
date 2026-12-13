@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ShieldIcon } from '../../components/Icon'
 import type { FlaggedMap, UserAnswers } from './types'
 
 interface Props {
@@ -7,6 +8,8 @@ interface Props {
   flags: FlaggedMap
   onScrollToQuestion: (qNo: number) => void
   cameraSlot?: React.ReactNode
+  onClickSubmit?: () => void
+  isSubmitDisabled?: boolean
 }
 
 export default function ExamOmrNav({
@@ -15,6 +18,8 @@ export default function ExamOmrNav({
   flags,
   onScrollToQuestion,
   cameraSlot,
+  onClickSubmit,
+  isSubmitDisabled = false,
 }: Props) {
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false)
 
@@ -26,37 +31,90 @@ export default function ExamOmrNav({
     setIsMobileSheetOpen(false)
   }
 
+  const handleSubmitClick = () => {
+    setIsMobileSheetOpen(false)
+    onClickSubmit?.()
+  }
+
+  const renderLegend = () => (
+    <div className="omr-legend" aria-label="문항 마킹 상태 범례">
+      <span className="legend-item">
+        <span className="legend-dot dot-answered" />답변 완료
+      </span>
+      <span className="legend-item">
+        <span className="legend-dot dot-empty" />미답변
+      </span>
+      <span className="legend-item">
+        <span className="legend-dot dot-answered-flagged" />검토(답변)
+      </span>
+      <span className="legend-item">
+        <span className="legend-dot dot-empty-flagged" />검토(미답변)
+      </span>
+    </div>
+  )
+
   const renderGrid = () => {
     const items = []
     for (let i = 1; i <= totalQuestions; i++) {
       const isAnswered = answers[i] !== undefined
       const isFlagged = Boolean(flags[i])
 
-      let statusClass = 'is-unanswered'
-      if (isFlagged) {
-        statusClass = 'is-flagged'
-      } else if (isAnswered) {
-        statusClass = 'is-answered'
-      }
+      const cellClasses = [
+        'omr-cell',
+        isAnswered ? 'is-answered' : 'is-unanswered',
+        isFlagged ? 'is-flagged' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')
+
+      const statusText = `${isAnswered ? `답: ${answers[i]}번` : '미답변'}${
+        isFlagged ? ', 검토 표시' : ''
+      }`
 
       items.push(
         <button
           key={i}
           type="button"
-          className={`omr-cell ${statusClass}`}
+          className={cellClasses}
           onClick={() => handleItemClick(i)}
-          title={`${i}번 문항으로 이동 (답: ${answers[i] || '미응답'})`}
+          title={`${i}번 문항으로 이동 (${statusText})`}
+          aria-label={`${i}번 문항, ${statusText}`}
         >
+          {isFlagged && (
+            <span className="omr-flag-corner" aria-hidden="true">
+              🚩
+            </span>
+          )}
           <span className="omr-num mono">{i}</span>
-          {isFlagged ? (
-            <span className="omr-flag-dot" aria-hidden="true">🚩</span>
-          ) : isAnswered ? (
+          {isAnswered ? (
             <span className="omr-ans-val mono">{answers[i]}</span>
+          ) : isFlagged ? (
+            <span className="omr-unanswered-tag">미답</span>
           ) : null}
         </button>,
       )
     }
     return items
+  }
+
+  const renderSubmitSection = () => {
+    if (!onClickSubmit) return null
+    return (
+      <div className="omr-submit-wrap">
+        <button
+          type="button"
+          className={`omr-submit-btn ${isAllAnswered ? 'is-all-answered' : ''}`}
+          onClick={handleSubmitClick}
+          disabled={isSubmitDisabled}
+        >
+          <ShieldIcon size={16} />
+          <span>시험지 최종 제출하기</span>
+        </button>
+        {isAllAnswered && (
+          <span className="omr-submit-ready-note">모든 문항 답변 완료</span>
+        )}
+      </div>
+    )
   }
 
   return (
@@ -77,13 +135,11 @@ export default function ExamOmrNav({
           </div>
         )}
 
-        <div className="omr-legend" aria-label="문항 마킹 상태 범례">
-          <span className="legend-item"><span className="legend-dot dot-answered" />답변 완료</span>
-          <span className="legend-item"><span className="legend-dot dot-flagged" />검토 표시</span>
-          <span className="legend-item"><span className="legend-dot dot-empty" />미답변</span>
-        </div>
+        {renderLegend()}
 
         <div className="omr-grid">{renderGrid()}</div>
+
+        {renderSubmitSection()}
       </aside>
 
       {/* 모바일 하단 플로팅 버튼 */}
@@ -129,13 +185,11 @@ export default function ExamOmrNav({
               </button>
             </div>
 
-            <div className="omr-legend" aria-label="문항 마킹 상태 범례">
-              <span className="legend-item"><span className="legend-dot dot-answered" />답변 완료</span>
-              <span className="legend-item"><span className="legend-dot dot-flagged" />검토 표시</span>
-              <span className="legend-item"><span className="legend-dot dot-empty" />미답변</span>
-            </div>
+            {renderLegend()}
 
             <div className="omr-grid is-mobile">{renderGrid()}</div>
+
+            {renderSubmitSection()}
           </div>
         </div>
       )}

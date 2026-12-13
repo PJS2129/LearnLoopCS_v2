@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { APP_CONFIG } from './config'
-import { BookIcon, ExamIcon, HistoryIcon, LogoutIcon, ShieldIcon } from '../components/Icon'
+import {
+  BarChartIcon,
+  ExamIcon,
+  HistoryIcon,
+  LearningTabIcon,
+  LogoutIcon,
+  ShieldIcon,
+} from '../components/Icon'
 import { useAuth } from '../lib/auth'
 import type { LearningTab } from '../lib/types'
 import TabPlaceholder from '../features/learning/TabPlaceholder'
@@ -38,6 +45,7 @@ export default function Shell() {
   const handleTabClick = (tabId: string) => {
     setActiveId(tabId)
     sessionStorage.setItem('learnloop_active_tab', tabId)
+    window.scrollTo({ top: 0, behavior: 'auto' })
   }
 
   // 학습 탭은 learning-tabs.json에서 자동 생성한다. 이름·순서를 코드에 적지 않는다.
@@ -63,13 +71,13 @@ export default function Shell() {
     const list: TabItem[] = learningTabs.map((t) => ({
       id: `learn:${t.id}`,
       label: t.name,
-      icon: <BookIcon size={18} />,
+      icon: <LearningTabIcon name={t.icon} size={18} />,
       description: `${t.area} 학습 콘텐츠를 준비 중이에요.`,
       learning: t,
     }))
     list.push({ id: 'history', label: '학습 이력', icon: <HistoryIcon size={18} /> })
     list.push({ id: 'exam', label: '시험', icon: <ExamIcon size={18} /> })
-    list.push({ id: 'results', label: '내 결과', icon: <HistoryIcon size={18} /> })
+    list.push({ id: 'results', label: '내 결과', icon: <BarChartIcon size={18} /> })
     // 화면 숨김. 실제 권한은 Firestore 보안 규칙에서도 다시 확인한다.
     if (isAdmin) {
       list.push({ id: 'admin', label: '관리자', icon: <ShieldIcon size={18} />, admin: true })

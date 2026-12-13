@@ -201,6 +201,11 @@ export default function ExamPreview() {
     await startCameraStream()
   }
 
+  // [UX #5] 미리보기 화면 전환(응시 안내 <-> 시험지) 시 스크롤 맨 위로 이동
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' })
+  }, [screen])
+
   // 사용자가 "시험지"를 선택했을 때: 화면 전환과 함께 카메라 자동 켜기 시도
   const handleSwitchToPaper = async () => {
     setScreen('paper')

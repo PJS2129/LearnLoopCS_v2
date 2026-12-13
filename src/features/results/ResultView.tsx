@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../lib/auth'
+import { formatOfficialDateTime } from '../../lib/dateFormat'
 import type { LearningTab } from '../../lib/types'
 import {
   fetchMyExamResult,
@@ -134,7 +135,7 @@ export default function ResultView({ learningTabs }: ResultViewProps) {
             <div>
               <span className="result-card-label">선택한 시험</span>
               <h3>{result.examName}</h3>
-              <p>제출 시각: <span className="mono">{result.submittedAt || '-'}</span></p>
+              <p>제출 시각: <span className="mono">{result.submittedAt ? formatOfficialDateTime(result.submittedAt) : '-'}</span></p>
             </div>
             {result.scope.totalScore && result.totalScore !== undefined && (
               <div className="result-score" aria-label={`총점 ${result.totalScore}점`}>

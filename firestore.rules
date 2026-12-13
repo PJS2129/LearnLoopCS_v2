@@ -209,14 +209,15 @@ service cloud.firestore {
         && d.createdAt == request.time;
     }
 
-    // 학생 답안 제출 접수 확인 문서 형식 검증 (4-2단계)
+    // 학생 답안 제출 접수 확인 문서 형식 검증 (4-2단계 + 11번: 서버 확정 submittedAt + 별도 recordedAt 허용)
     function validExamSubmission(d) {
-      return d.keys().hasOnly(['uid', 'receiptId', 'submittedAt', 'submitType'])
+      return d.keys().hasOnly(['uid', 'receiptId', 'submittedAt', 'submitType', 'recordedAt'])
         && d.keys().hasAll(['uid', 'receiptId', 'submittedAt', 'submitType'])
         && d.uid == request.auth.uid
         && d.receiptId is string && d.receiptId.size() > 0 && d.receiptId.size() <= 100
         && d.submittedAt is timestamp
-        && d.submitType in ['manual', 'auto', 'delayed'];
+        && d.submitType in ['manual', 'auto', 'delayed']
+        && (!('recordedAt' in d) || d.recordedAt is timestamp);
     }
 
     // --- [4-1단계/4-2단계] 시험 정보, 비공개 설정, 세션, 접수 및 학생용 문항 격리 ---
@@ -240,6 +241,16 @@ service cloud.firestore {
       // 비공개 관리자 설정 (시험 코드, finalizedBy 이메일 등): 관리자만 읽고 쓰기
       match /private/{docId} {
         allow read, write: if isAdmin();
+      }
+
+      // 시험 코드 사전 검증 경로: 문서를 노출하거나 저장하지 않고 코드 일치·시험 개방 여부만 서버 규칙으로 검증
+      match /codeChecks/{code} {
+        allow get: if isSignedIn()
+          && get(/databases/$(database)/documents/exams/$(examId)).data.status == 'open'
+          && exists(/databases/$(database)/documents/students/$(request.auth.uid))
+          && exists(/databases/$(database)/documents/exams/$(examId)/private/config)
+          && code == get(/databases/$(database)/documents/exams/$(examId)/private/config).data.accessCode;
+        allow list, write: if false;
       }
 
       // 학생 응시 세션 문서: 본인 학생이 올바른 코드로 오픈 상태일 때만 1회 생성

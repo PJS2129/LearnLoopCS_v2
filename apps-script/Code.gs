@@ -1531,8 +1531,9 @@ function submitExam(payload) {
   }
 
   // --- 6. 잠금 밖: Firestore 접수 완료 문서 기록 (최선 노력) ---
+  var firestoreSubmitType = isDelayed ? 'delayed' : (submitType === 'auto' ? 'auto' : 'manual');
   try {
-    createFirestoreSubmissionRecord(projectId, examId, uid, receiptId, serverNowIso, idToken, finalSubmitType);
+    createFirestoreSubmissionRecord(projectId, examId, uid, receiptId, serverNowIso, idToken, firestoreSubmitType);
   } catch (fsErr) {
     Logger.log('Firestore submission record creation note: ' + fsErr);
   }

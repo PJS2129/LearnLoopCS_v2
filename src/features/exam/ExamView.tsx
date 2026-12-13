@@ -9,11 +9,14 @@ import ExamPaperView from './ExamPaperView'
 import ExamReceiptView from './ExamReceiptView'
 import { clearStoredExamData, loadReceipt, loadSubmission } from './examStorage'
 import {
+  classifyExamStartError,
   createExamSession,
   fetchExamInfo,
   fetchExamQuestions,
   fetchExamSession,
   fetchExamSubmission,
+  verifyExamAccessCode,
+  type ExamEntryErrorInfo,
 } from './examService'
 import type {
   ExamErrorKind,
@@ -41,8 +44,10 @@ export default function ExamView() {
   const [enteredCode, setEnteredCode] = useState('')
   const [cameraConsent, setCameraConsent] = useState(true)
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null)
+  const [isVerifyingCode, setIsVerifyingCode] = useState(false)
   const [isStarting, setIsStarting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [entryErrorInfo, setEntryErrorInfo] = useState<ExamEntryErrorInfo | null>(null)
   const [errorKind, setErrorKind] = useState<ExamErrorKind>('unknown')
 
   // 시험 상태 초기화 및 세션 확인
@@ -181,11 +186,34 @@ export default function ExamView() {
     initExam()
   }, [user?.uid])
 
-  // 코드 입력 완료 -> 동의 화면으로 전환
-  const handleCodeSubmit = (code: string) => {
+  // [UX #5] 시험 단계 전환(코드 입력 -> 동의 -> 시험지 -> 접수 완료 등) 시 스크롤을 항상 맨 위로 이동
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' })
+  }, [state])
+
+  // [UX #1] 코드 입력 시 서버 검증 후 일치할 때만 동의 화면으로 전환
+  const handleCodeSubmit = async (code: string) => {
+    if (!user) return
     setEnteredCode(code)
     setErrorMsg(null)
-    setState('consent')
+    setEntryErrorInfo(null)
+    setIsVerifyingCode(true)
+
+    try {
+      const result = await verifyExamAccessCode(TARGET_EXAM_ID, user.uid, code)
+      if (!result.ok) {
+        setErrorMsg(result.error.message)
+        if (result.error.type === 'exam_closed') {
+          setState('closed')
+        } else if (result.error.type === 'exam_not_open') {
+          setState('locked')
+        }
+        return
+      }
+      setState('consent')
+    } finally {
+      setIsVerifyingCode(false)
+    }
   }
 
   // 동의 후 [시험 시작하기] 클릭 -> 세션 생성 및 문항 로드
@@ -193,6 +221,7 @@ export default function ExamView() {
     if (!user || !profile || !examInfo) return
     setIsStarting(true)
     setErrorMsg(null)
+    setEntryErrorInfo(null)
     setCameraStream(stream)
     setCameraConsent(agreedCamera)
 
@@ -219,13 +248,9 @@ export default function ExamView() {
         stream.getTracks().forEach((t) => t.stop())
         setCameraStream(null)
       }
-      const msg =
-        err instanceof Error && err.message.includes('permission-denied')
-          ? '시험 코드가 일치하지 않거나 학생 등록 정보가 확인되지 않습니다. 코드를 다시 확인해 주세요.'
-          : err instanceof Error
-          ? err.message
-          : '시험 세션 생성에 실패했습니다.'
-      setErrorMsg(msg)
+      const classified = await classifyExamStartError(err, TARGET_EXAM_ID, user.uid)
+      setEntryErrorInfo(classified)
+      setErrorMsg(classified.message)
     } finally {
       setIsStarting(false)
     }
@@ -234,6 +259,7 @@ export default function ExamView() {
   // 코드 다시 입력으로 돌아가기
   const handleBackToCode = () => {
     setErrorMsg(null)
+    setEntryErrorInfo(null)
     setState('code_entry')
   }
 
@@ -279,7 +305,10 @@ export default function ExamView() {
     return (
       <ExamAccessCodeView
         examInfo={examInfo!}
+        initialCode={enteredCode}
+        isVerifying={isVerifyingCode}
         onCodeSubmit={handleCodeSubmit}
+        onClearError={() => setErrorMsg(null)}
         errorMsg={errorMsg}
       />
     )
@@ -295,6 +324,7 @@ export default function ExamView() {
         onBackToCode={handleBackToCode}
         isStarting={isStarting}
         errorMsg={errorMsg}
+        errorInfo={entryErrorInfo}
       />
     )
   }
